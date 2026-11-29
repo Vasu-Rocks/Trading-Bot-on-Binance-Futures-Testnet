@@ -85,9 +85,6 @@ BINANCE_TESTNET_API_SECRET=your_actual_testnet_api_secret_here
 
 The variables can also be set in the shell environment instead of in `.env`.
 
-> [!WARNING]
-> `.env` contains private credentials. It is listed in `.gitignore` and must never be committed.
-
 ---
 
 ## Usage
