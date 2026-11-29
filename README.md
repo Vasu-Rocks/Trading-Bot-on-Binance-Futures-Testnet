@@ -1,144 +1,200 @@
 # Binance Futures Testnet Trading Bot
 
-A highly defensive Command Line Interface (CLI) trading bot engineered to validate and execute leveraged futures orders on the Binance Futures Testnet API. Built with Python, modern type hinting, and automated deterministic mocking.
+[![tests](https://github.com/Vasu-Rocks/Trading-Bot-on-Binance-Futures-Testnet/actions/workflows/tests.yml/badge.svg)](https://github.com/Vasu-Rocks/Trading-Bot-on-Binance-Futures-Testnet/actions/workflows/tests.yml)
+
+A defensive command-line trading bot that validates and places USDⓈ-M futures orders on the **Binance Futures Testnet**. It checks every order against the exchange's live rules before anything is sent, so bad input is rejected locally instead of by the exchange.
 
 ## Key Features
 
-* **Typer Orchestration:** Modern, interactive CLI handling with strict automated input validation using native Python Enums.
-* **Premium Terminal UX:** Rich terminal panels for errors and color-coded structural data tables for successful order execution receipts using `rich`.
-* **Airtight Precision Engine:** Custom `Decimal` truncation mechanism built into the validator layer to completely eliminate floating-point precision issues (`LOT_SIZE` and `PRICE_FILTER`).
-* **Performance Optimizations:** Module-level caching for exchange rules (`futures_exchange_info`) to maintain a sub-second runtime footprint and prevent API rate-limiting.
-* **100% Isolated Test Suite:** Comprehensive unit testing using `pytest` and `pytest-mock` to completely decouple the test matrix from live internet or local filesystem states.
+* **Four order types:** `MARKET`, `LIMIT`, `STOP_MARKET` and `STOP_LIMIT`.
+* **Typer CLI:** options are validated with Python Enums (case-insensitive), and mismatched price/order-type combinations fail before any network call.
+* **Exact precision:** quantities and prices are floored to the symbol's `LOT_SIZE` step and `PRICE_FILTER` tick using `Decimal`. This works for any step, including non-power-of-ten ticks such as `0.05`, and never produces floats or scientific notation.
+* **Pre-flight checks:** positive values, minimum quantity, minimum notional (`MIN_NOTIONAL`) and unknown symbols are caught locally.
+* **Dry-run mode:** `--dry-run` validates against the live rules and prints the exact payload without placing the order.
+* **Algo Order API ready:** since 2025-12-09 Binance routes conditional orders (`STOP_MARKET`, `STOP`) through its Algo Order API, which returns `algoId` / `algoStatus` instead of `orderId` / `status`. `python-binance>=1.0.36` handles the routing, and the bot reads both response formats.
+* **Rich terminal output:** colour-coded receipts and error panels via `rich`.
+* **Audit log:** every payload, response and error is written to `trading_bot.log`.
+* **Cached exchange rules:** `futures_exchange_info` is fetched once per run.
+* **Hermetic tests:** 64 `pytest` tests mock all exchange calls, so they need no keys and no internet. They run on Linux and Windows in GitHub Actions.
+
+---
+
+## Project Structure
+
+```
+├── bot/
+│   ├── client.py          # Loads credentials, creates the testnet client, pings it
+│   ├── validators.py      # Exchange filters, Decimal formatting, pre-flight checks
+│   ├── orders.py          # Builds payloads, sends orders, normalises responses
+│   └── logging_config.py  # File audit log (trading_bot.log)
+├── cli.py                 # Typer entry point
+├── tests/                 # pytest suite (client, validators, orders, CLI)
+├── .env.example           # Credential template
+├── requirements.txt       # Runtime dependencies
+└── requirements-dev.txt   # + test dependencies
+```
 
 ---
 
 ## Installation & Setup
 
 ### 1. Prerequisites
-Ensure you have **Python 3.10+** installed on your system.
+Python **3.10+**.
 
 ### 2. Clone and Navigate
 ```bash
-git clone https://github.com/yourusername/binance-futures-bot.git
-cd binance-futures-bot
+git clone https://github.com/Vasu-Rocks/Trading-Bot-on-Binance-Futures-Testnet.git
+cd Trading-Bot-on-Binance-Futures-Testnet
 ```
 
-### 3. Establish Virtual Environment
+### 3. Create a Virtual Environment
 ```bash
-# Create the environment
 python -m venv venv
 
-# Activate on Windows (CMD):
+# Windows (PowerShell)
+venv\Scripts\Activate.ps1
+# Windows (CMD)
 venv\Scripts\activate.bat
+# macOS / Linux
+source venv/bin/activate
 ```
 
 ### 4. Install Dependencies
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt        # to run the bot
+pip install -r requirements-dev.txt    # to also run the tests
 ```
+
+Optionally, `pip install -e .` installs a `trading-bot` command that works the same as `python cli.py`.
 
 ---
 
 ## Environment Configuration
 
-The application requires secure authentication credentials for the Binance Futures Testnet.
+1. Create API keys at the [Binance Futures Testnet](https://testnet.binancefuture.com) (log in, then open the **API Key** tab).
+2. Copy the template and fill in your keys:
 
-Open `.env` and populate it with your personal Testnet API keys:
+```bash
+cp .env.example .env      # Windows: copy .env.example .env
+```
+
 ```env
 BINANCE_TESTNET_API_KEY=your_actual_testnet_api_key_here
 BINANCE_TESTNET_API_SECRET=your_actual_testnet_api_secret_here
 ```
 
+The variables can also be set in the shell environment instead of in `.env`.
+
 > [!WARNING]
-> The `.env` file contains private credentials. It is explicitly ignored via `.gitignore` and must never be committed to source control.
+> `.env` contains private credentials. It is listed in `.gitignore` and must never be committed.
 
 ---
 
-## CLI Work
+## Usage
 
-The bot hoists commands directly to the root execution level for maximum efficiency.
+The app has a single command, so options go straight after `cli.py`:
 
-### Global Help Menu
-To inspect available options, parameters, and global constraints:
 ```bash
 python cli.py --help
 ```
 
-### 1. Execute a Market Order
-Market orders execute immediately at the current market price. Passing a `--price` parameter to a `MARKET` order will trigger an instant pre-flight rejection.
+### 1. Market Order
+Fills immediately at the market price. The receipt shows the executed quantity and average fill price. A `--price` is rejected.
 ```bash
-python cli.py --symbol BTCUSDT --side BUY --type MARKET --quantity 0.5
+python cli.py --symbol BTCUSDT --side BUY --type MARKET --quantity 0.01
 ```
 
-### 2. Execute a Limit Order
-Limit orders require a valid constraint price. If the `--price` parameter is missing, the application will fail-fast before hitting the network.
+### 2. Limit Order
+Requires `--price`. Placed as Good-Till-Cancelled (`GTC`).
 ```bash
-python cli.py --symbol BTCUSDT --side SELL --type LIMIT --quantity 0.25 --price 62500.00
+python cli.py --symbol BTCUSDT --side SELL --type LIMIT --quantity 0.01 --price 125000
 ```
 
-### 3. Execute a Stop Market Order
-Stop Market orders require a trigger price passed directly via the `--price` parameter, which the routing engine automatically maps to Binance's native `stopPrice` parameter.
+### 3. Stop Market Order
+Takes the trigger price via `--price` (or `--stop-price`). It becomes a market order when the trigger is reached. Binance accepts it as a conditional (algo) order, so the receipt shows an **Algo ID**.
 ```bash
-python cli.py --symbol ETHUSDT --side BUY --type STOP_MARKET --quantity 1.0 --price 3450.00
+python cli.py --symbol ETHUSDT --side BUY --type STOP_MARKET --quantity 0.1 --price 5000
 ```
 
-### Parameter Reference Matrix
+### 4. Stop Limit Order
+Requires `--stop-price` (the trigger) and `--price` (the limit price used once triggered). It is also a conditional (algo) order.
+```bash
+python cli.py --symbol BTCUSDT --side SELL --type STOP_LIMIT --quantity 0.01 --stop-price 90000 --price 89900
+```
 
-| Option | Type | Required | Allowed Choices / Formatting | Description |
+### Dry Run
+Add `--dry-run` to any order. It checks the order against the live exchange rules and prints the payload without sending it:
+```bash
+python cli.py --symbol BTCUSDT --side BUY --type LIMIT --quantity 0.01 --price 95000.07 --dry-run
+```
+
+### Parameter Reference
+
+| Option | Type | Required | Allowed Values | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `--symbol` | `STR` | Yes | e.g., `BTCUSDT`, `ETHUSDT` | Target trading pair asset ticker. |
-| `--side` | `ENUM` | Yes | `BUY`, `SELL` | Order direction. Automatically validated. |
-| `--type` | `ENUM` | Yes | `MARKET`, `LIMIT`, `STOP_MARKET` | Execution type strategy rules. |
-| `--quantity` | `FLOAT` | Yes | Any positive float | Raw size to trade. Truncated to `stepSize`. |
-| `--price` | `FLOAT` | Optional | Required for `LIMIT`/`STOP_MARKET` | Execution target or trigger target price. |
+| `--symbol` | `STR` | Yes | e.g. `BTCUSDT`, `ETHUSDT` | Trading pair (case-insensitive). |
+| `--side` | `ENUM` | Yes | `BUY`, `SELL` | Order direction. |
+| `--type` | `ENUM` | Yes | `MARKET`, `LIMIT`, `STOP_MARKET`, `STOP_LIMIT` | Order type. |
+| `--quantity` | `FLOAT` | Yes | > 0 | Size in the base asset. Floored to `stepSize`; must meet `minQty`. |
+| `--price` | `FLOAT` | Depends | > 0 | Limit price (`LIMIT`, `STOP_LIMIT`) or trigger (`STOP_MARKET`). Floored to `tickSize`. |
+| `--stop-price` | `FLOAT` | Depends | > 0 | Trigger price for `STOP_LIMIT` (alternative to `--price` for `STOP_MARKET`). |
+| `--dry-run` | flag | No | | Validate and show the payload without sending. |
+
+When a price is known, `quantity × price` must also meet the symbol's minimum notional (100 USDT for BTCUSDT on the testnet).
+
+### Exit Codes
+`0` on success, `1` on any validation, connection or exchange error. The error is shown in a red panel, and full details go to `trading_bot.log`.
+
+---
+
+## Logging
+
+Every run appends to `trading_bot.log` in the project root: the filters used, the exact payload sent, the raw exchange response and any error with its Binance error code. Set `TRADING_BOT_LOG_FILE` to write the log elsewhere. Log files are git-ignored.
 
 ---
 
 ## Running the Test Suite
 
-The automated test suite runs completely hermetically—meaning it simulates all exchange API interaction states dynamically via fixtures. You do not need active API keys or an internet connection to run tests.
+The tests mock every exchange call through fixtures. They need no API keys and no internet connection, and they do not read your `.env` file.
 
-To run the complete test suite with detailed verbose outputs:
 ```bash
 python -m pytest -v
 ```
 
 ### Test Suite Map
 
-* **`tests/test_client.py`:** Verifies credential presence verification, happy-path connection routing, and third-party network failure wrapping.
-* **`tests/test_validators.py`:** Validates sub-minimum volume rejections, exact decimal truncation constraints, and cross-parameter dependency tables.
-* **`tests/test_orders.py`:** Asserts API structural grammar compliance, Limit-order timing parameter attachments, and Stop-market payload key re-mappings.
+* **`tests/test_client.py`:** credential checks (missing or blank keys), testnet routing, and wrapping of API and network failures.
+* **`tests/test_validators.py`:** step/tick flooring (including non-power-of-ten steps), positive-value, minimum-quantity and minimum-notional checks, unknown symbols, exchange-info caching, and the valid/invalid order-type and price matrix.
+* **`tests/test_orders.py`:** payload shape for each order type (`newOrderRespType`, `timeInForce`, `stopPrice`), error sanitisation, and normalisation of regular and algo responses.
+* **`tests/test_cli.py`:** fail-fast validation before any network call, market and algo receipts, dry-run, and error exit codes.
 
 ---
 
-## Assumptions Made
+## Assumptions
 
-1. **Testnet Scope**: We assume the user strictly operates on the Binance Futures Testnet and does not use these keys for the Live exchange.
-2. **Terminal Encoding**: We assume modern terminal support for rich table rendering. For older Windows PowerShell versions, we prepend `python -X utf8` to force encoding compatibility.
-3. **Module Path**: The CLI assumes it is executed from the root directory so imports like `bot.client` resolve correctly.
-4. **Environment File**: The `.env` template is the singular source of truth for credentials.
-
----
-
-## Validation Commands Executed
-
-The following exact commands were run to successfully validate the live execution against the Testnet API and capture logging telemetry:
-
-**1. Market Buy Validation**
-```bash
-python -X utf8 cli.py --symbol BTCUSDT --side BUY --type MARKET --quantity 0.5
-```
-
-**2. Limit Sell Validation**
-```bash
-python -X utf8 cli.py --symbol BTCUSDT --side SELL --type LIMIT --quantity 0.25 --price 62500.00
-```
-
-**3. Intentional Failure Validation (Negative Quantity)**
-```bash
-python -X utf8 cli.py --symbol BTCUSDT --side BUY --type MARKET --quantity -0.5
-```
+1. **Testnet only:** the client is always created with `testnet=True`. Use Testnet keys, never live keys.
+2. **USDⓈ-M futures, one-way mode:** orders use the default position side (`BOTH`).
+3. **Working directory:** run `python cli.py` from the project root, or install with `pip install -e .` and use `trading-bot` from anywhere.
+4. **Credentials:** read from `.env` or the environment. `.env.example` is the template.
 
 ---
-## Thank You!!
 
+## Validation Commands
+
+Commands for checking the bot against the Testnet by hand:
+
+```bash
+# 1. Market buy
+python cli.py --symbol BTCUSDT --side BUY --type MARKET --quantity 0.01
+
+# 2. Limit sell (above market, so it rests on the book)
+python cli.py --symbol BTCUSDT --side SELL --type LIMIT --quantity 0.01 --price 125000
+
+# 3. Stop-limit sell (conditional / algo order)
+python cli.py --symbol BTCUSDT --side SELL --type STOP_LIMIT --quantity 0.01 --stop-price 90000 --price 89900
+
+# 4. Intentional failure (negative quantity, rejected locally)
+python cli.py --symbol BTCUSDT --side BUY --type MARKET --quantity -0.5
+```
+
+Pick prices near the current testnet price. A limit or stop order priced too far from the market is rejected by Binance's `PERCENT_PRICE` filter.
