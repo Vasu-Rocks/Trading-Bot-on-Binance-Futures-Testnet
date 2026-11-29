@@ -4,14 +4,28 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trading_bot"
-version = "0.1.0"
+version = "0.2.0"
 description = "Binance Futures Testnet Trading Bot"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "python-binance",
-    "python-dotenv",
-    "typer",
-    "rich",
-    "colorlog"
+    # 1.0.36+ routes conditional orders (STOP_MARKET, STOP) to the Algo Order API
+    "python-binance>=1.0.36,<2",
+    "python-dotenv>=1.0",
+    "typer>=0.12",
+    "rich>=13",
 ]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-mock>=3.12"]
+
+[project.scripts]
+trading-bot = "cli:app"
+
+[tool.setuptools]
+packages = ["bot"]
+py-modules = ["cli"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning:websockets.*", "ignore::DeprecationWarning:binance.*"]
