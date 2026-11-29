@@ -64,6 +64,17 @@ def fetch_exchange_filters(client: Client, symbol: str) -> SymbolFilters:
     raise ValueError(f"Symbol {symbol} is invalid or not supported on Futures Testnet.")
 
 
+def get_mark_price(client: Client, symbol: str) -> Optional[str]:
+    """Current mark price for symbol as a string, or None if it can't be read."""
+    try:
+        mark = str(client.futures_mark_price(symbol=symbol)["markPrice"])
+        if Decimal(mark) > 0:
+            return mark
+    except Exception as e:  # informational only; never block the order on it
+        logger.warning(f"Could not read mark price for {symbol}: {e}")
+    return None
+
+
 def _to_decimal(value, name: str) -> Decimal:
     try:
         dec = Decimal(str(value))
@@ -177,13 +188,16 @@ def validate_and_format_order(
         if fmt is not None and Decimal(fmt) <= 0:
             raise ValueError(f"{name} {raw} is below the tick size {filters.tick_size} for {symbol}.")
 
-    # Notional check whenever we know the price the order will fill at.
+    # Notional check. Priced orders use their own price; MARKET orders use the
+    # current mark price (skipped if it can't be fetched; the exchange still checks).
     ref_price = fmt_price or fmt_stop
+    if ref_price is None and filters.min_notional:
+        ref_price = get_mark_price(client, symbol)
     if filters.min_notional and ref_price is not None:
         notional = Decimal(fmt_quantity) * Decimal(ref_price)
         if notional < Decimal(filters.min_notional):
             raise ValueError(
-                f"Order value {notional:f} is below the minimum notional "
+                f"Order value {notional.quantize(Decimal('0.01'), rounding=ROUND_DOWN):f} USDT is below the minimum notional "
                 f"{filters.min_notional} for {symbol}. Increase quantity or price."
             )
 

@@ -19,7 +19,17 @@ def test_init_client_success(mock_binance_client, api_keys):
 def test_init_client_uses_testnet(mocker, api_keys):
     client_cls = mocker.patch("bot.client.Client")
     init_client()
-    client_cls.assert_called_once_with("test_key", "test_secret", testnet=True)
+    client_cls.assert_called_once_with("test_key", "test_secret", testnet=True, ping=False)
+
+
+def test_init_client_public_without_keys(mocker, monkeypatch):
+    """require_keys=False falls back to a keyless read-only client."""
+    mocker.patch("bot.client.load_dotenv")
+    monkeypatch.delenv("BINANCE_TESTNET_API_KEY", raising=False)
+    monkeypatch.delenv("BINANCE_TESTNET_API_SECRET", raising=False)
+    client_cls = mocker.patch("bot.client.Client")
+    init_client(require_keys=False)
+    client_cls.assert_called_once_with(None, None, testnet=True, ping=False)
 
 
 @pytest.mark.parametrize("key, secret", [(None, None), ("k", None), (None, "s"), ("  ", "s")])

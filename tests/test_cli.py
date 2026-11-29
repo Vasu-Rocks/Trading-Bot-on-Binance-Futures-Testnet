@@ -70,6 +70,17 @@ def test_cli_dry_run_does_not_send(mock_binance_client, api_keys):
     mock_binance_client.futures_create_order.assert_not_called()
 
 
+def test_cli_dry_run_works_without_keys(mock_binance_client, mocker, monkeypatch):
+    mocker.patch("bot.client.load_dotenv")
+    monkeypatch.delenv("BINANCE_TESTNET_API_KEY", raising=False)
+    monkeypatch.delenv("BINANCE_TESTNET_API_SECRET", raising=False)
+    result = _run("--symbol", "BTCUSDT", "--side", "BUY", "--type", "MARKET",
+                  "--quantity", "0.01", "--dry-run")
+    assert result.exit_code == 0, result.output
+    assert "not sent" in _flat(result.output)
+    mock_binance_client.futures_create_order.assert_not_called()
+
+
 def test_cli_reports_exchange_rejection(mock_binance_client, api_keys):
     mock_binance_client.futures_create_order.side_effect = RuntimeError("boom")
     result = _run("--symbol", "BTCUSDT", "--side", "BUY", "--type", "MARKET", "--quantity", "0.5")

@@ -10,6 +10,11 @@ os.environ.setdefault(
     "TRADING_BOT_LOG_FILE", str(Path(tempfile.gettempdir()) / "trading_bot_tests.log")
 )
 
+# Plain (uncoloured) CLI output, so text assertions hold even when the
+# shell forces colour or a terminal (rich honours both variables).
+for _var in ("FORCE_COLOR", "TTY_COMPATIBLE"):
+    os.environ.pop(_var, None)
+
 from bot.validators import clear_exchange_info_cache  # noqa: E402
 
 
@@ -33,6 +38,8 @@ def mock_binance_client(mocker):
 
     # Pre-program futures_ping to return {} (Success)
     mock_client_instance.futures_ping.return_value = {}
+
+    mock_client_instance.futures_mark_price.return_value = {"symbol": "BTCUSDT", "markPrice": "60000.00"}
 
     # Pre-program futures_exchange_info to return a controlled dictionary
     mock_client_instance.futures_exchange_info.return_value = {
