@@ -1,4 +1,5 @@
 import os
+from typing import Optional
 
 from binance.client import Client
 from binance.exceptions import BinanceAPIException, BinanceRequestException
@@ -20,18 +21,27 @@ def has_credentials() -> bool:
     return bool(api_key and api_secret)
 
 
-def init_client(require_keys: bool = True) -> Client:
+def init_client(
+    require_keys: bool = True,
+    api_key: Optional[str] = None,
+    api_secret: Optional[str] = None,
+) -> Client:
     """
     Initializes the Binance Futures Testnet client and performs a health check.
 
     testnet=True makes python-binance route futures calls to
     https://testnet.binancefuture.com, so no base URL needs to be configured.
 
+    Keys come from api_key/api_secret when both are given (e.g. typed into the
+    web app's Settings), otherwise from the environment / .env.
+
     With require_keys=False and no keys configured, a public (read-only)
     client is returned. It can read exchange rules and prices, which is all
     a dry run needs, but it cannot place orders.
     """
-    api_key, api_secret = get_credentials()
+    if not (api_key and api_secret):
+        api_key, api_secret = get_credentials()
+    api_key, api_secret = api_key.strip(), api_secret.strip()
 
     if not api_key or not api_secret:
         if require_keys:
@@ -60,3 +70,27 @@ def init_client(require_keys: bool = True) -> Client:
         raise ConnectionError(
             "Failed to connect to Binance Testnet. Please check your internet connection."
         ) from e
+
+
+def verify_credentials(client: Client) -> str:
+    """
+    Confirms the keys work by calling a signed endpoint (a ping doesn't check
+    keys). Returns the account's USDT balance as a string, e.g. "15000.00".
+    Raises ValueError with a safe message (never containing the keys).
+    """
+    try:
+        balances = client.futures_account_balance()
+    except BinanceAPIException as e:
+        logger.error(f"Key check rejected: {e.message} (Code: {e.code})")
+        raise ValueError(
+            f"Binance rejected these keys: {str(e.message).rstrip('. ')}. "
+            "Use keys from testnet.binancefuture.com (not your real Binance keys)."
+        ) from e
+    except Exception as e:
+        logger.error(f"Key check failed: {e}")
+        raise ValueError("Could not verify the keys. Please check your connection.") from e
+
+    for asset in balances:
+        if asset.get("asset") == "USDT":
+            return str(asset.get("balance", "0"))
+    return "0"

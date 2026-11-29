@@ -103,3 +103,106 @@ def test_unreachable_exchange_shows_error(web_client, no_keys):
     web_client.futures_ping.side_effect = OSError("blocked")
     at = _run_app()
     assert "Could not reach Binance" in at.error[0].value
+
+
+# ---------------------------------------------------------------- Settings (keys)
+
+def _sidebar_button(at, label):
+    return next(b for b in at.sidebar.button if b.label == label)
+
+
+def _enter_keys(at, key="MYAPIKEY1234567890", secret="MYSECRETVALUE99"):
+    at.sidebar.text_input[0].set_value(key)
+    at.sidebar.text_input[1].set_value(secret)
+    _sidebar_button(at, "Use these keys").click().run()
+    assert not at.exception, at.exception
+
+
+def test_settings_panel_is_shown_with_masked_inputs(web_client, no_keys):
+    at = _run_app()
+    assert [t.label for t in at.sidebar.text_input] == ["API key", "API secret"]
+    # proto type 1 == PASSWORD: the browser masks what is typed
+    assert all(t.proto.type == 1 for t in at.sidebar.text_input)
+
+
+def test_entering_keys_enables_placing_orders(web_client, no_keys, mocker):
+    client_cls = mocker.patch("bot.client.Client", return_value=web_client)
+    at = _run_app()
+    assert _button(at, "Place order").disabled
+
+    _enter_keys(at)
+
+    client_cls.assert_called_with("MYAPIKEY1234567890", "MYSECRETVALUE99", testnet=True, ping=False)
+    assert "Live mode" in at.warning[0].value and "your keys" in at.warning[0].value
+    assert not _button(at, "Place order").disabled
+    assert at.sidebar.metric[0].value == "15,000.50"
+
+
+def test_keys_are_never_displayed(web_client, no_keys):
+    at = _run_app()
+    _enter_keys(at)
+    shown = " ".join(
+        [e.value for e in at.sidebar.caption] + [e.value for e in at.sidebar.success]
+        + [e.value for e in at.sidebar.markdown] + [e.value for e in at.sidebar.metric]
+    )
+    assert "MYSECRETVALUE99" not in shown
+    assert "MYAPIKEY1234567890" not in shown
+    assert "MYAP…7890" in shown
+
+
+def test_place_order_uses_the_visitors_keys(web_client, no_keys):
+    web_client.futures_create_order.return_value = {
+        "orderId": 777, "symbol": "BTCUSDT", "side": "BUY", "type": "MARKET",
+        "executedQty": "0.010", "avgPrice": "60000.0", "status": "FILLED",
+    }
+    at = _run_app()
+    _enter_keys(at)
+    _button(at, "Place order").click().run()
+    web_client.futures_create_order.assert_called_once()
+    assert "777" in at.table[0].value.to_string()
+
+
+def test_invalid_keys_are_rejected(web_client, no_keys):
+    from binance.exceptions import BinanceAPIException
+
+    class _Resp:
+        status_code = 401
+        text = '{"code": -2015, "msg": "Invalid API-key, IP, or permissions for action"}'
+
+    web_client.futures_account_balance.side_effect = BinanceAPIException(
+        _Resp(), status_code=401, text=_Resp.text
+    )
+    at = _run_app()
+    _enter_keys(at)
+    assert "Binance rejected these keys" in at.sidebar.error[0].value
+    assert "MYSECRETVALUE99" not in at.sidebar.error[0].value
+    assert _button(at, "Place order").disabled
+    assert "Check-only mode" in at.info[0].value
+
+
+def test_both_key_fields_are_required(web_client, no_keys):
+    at = _run_app()
+    at.sidebar.text_input[0].set_value("onlykey")
+    _sidebar_button(at, "Use these keys").click().run()
+    assert "Enter both" in at.sidebar.error[0].value
+    assert _button(at, "Place order").disabled
+
+
+def test_remove_keys_returns_to_check_only(web_client, no_keys):
+    at = _run_app()
+    _enter_keys(at)
+    _sidebar_button(at, "Remove keys").click().run()
+    assert "Check-only mode" in at.info[0].value
+    assert _button(at, "Place order").disabled
+    assert len(at.sidebar.text_input) == 2
+
+
+def test_keys_are_not_shared_between_visitors(web_client, no_keys):
+    """One visitor's keys must never enable trading for another session."""
+    visitor_a = _run_app()
+    _enter_keys(visitor_a)
+    assert not _button(visitor_a, "Place order").disabled
+
+    visitor_b = _run_app()   # a separate session
+    assert _button(visitor_b, "Place order").disabled
+    assert "Check-only mode" in visitor_b.info[0].value

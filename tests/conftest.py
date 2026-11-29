@@ -39,6 +39,10 @@ def mock_binance_client(mocker):
     # Pre-program futures_ping to return {} (Success)
     mock_client_instance.futures_ping.return_value = {}
 
+    mock_client_instance.futures_account_balance.return_value = [
+        {"asset": "BNB", "balance": "1.00"},
+        {"asset": "USDT", "balance": "15000.50"},
+    ]
     mock_client_instance.futures_mark_price.return_value = {"symbol": "BTCUSDT", "markPrice": "60000.00"}
 
     # Pre-program futures_exchange_info to return a controlled dictionary

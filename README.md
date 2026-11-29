@@ -14,22 +14,29 @@ A defensive trading bot that validates and places USDⓈ-M futures orders on the
 * **Exact precision:** quantities and prices are floored to the symbol's `LOT_SIZE` step and `PRICE_FILTER` tick using `Decimal`. This works for any step, including non-power-of-ten ticks such as `0.05`, and never produces floats or scientific notation.
 * **Pre-flight checks:** positive values, minimum quantity, minimum order value (`MIN_NOTIONAL`, using the live mark price for market orders) and unknown symbols are all caught locally.
 * **Dry run without keys:** `--dry-run` (and the web app's **Check order**) reads the public exchange rules and shows the exact payload without sending anything. No API keys are needed.
-* **Safe public demo:** the web app only places orders when API keys are set **and** `ALLOW_LIVE_ORDERS=true`. The hosted demo has neither, so visitors can't trade with anyone's account.
+* **Keys in the web Settings:** each visitor can paste their own Testnet API keys into the sidebar. They are verified with Binance (the account's USDT balance is shown), kept only in that visitor's session memory, and never saved, logged or shared with other visitors.
+* **Safe public demo:** without keys the web app is check-only. The hosted demo has no keys of its own, so nobody can trade with anyone else's account.
 * **Algo Order API ready:** since 2025-12-09 Binance routes conditional orders (`STOP_MARKET`, `STOP`) through its Algo Order API, which returns `algoId` / `algoStatus` instead of `orderId` / `status`. `python-binance>=1.0.36` handles the routing, and the bot reads both response formats.
 * **Audit log:** every payload, response and error is written to `trading_bot.log`.
-* **Hermetic tests:** 75 `pytest` tests (CLI and web app included) mock all exchange calls, so they need no keys and no internet. They run on Linux and Windows in GitHub Actions.
+* **Hermetic tests:** 88 `pytest` tests (CLI and web app included) mock all exchange calls, so they need no keys and no internet. They run on Linux and Windows in GitHub Actions.
 
 ---
 
 ## Screenshots
 
-All screenshots were taken without API keys, against the live Binance Futures Testnet rules.
+All screenshots were taken without real API keys, against the live Binance Futures Testnet rules.
 
 ### Web app
 
-| Check-only mode with live market rules | Order rejected before sending |
+**Home, with the Settings panel on the left** (no keys, so check-only mode):
+
+![Web app home](docs/screenshots/web-check-only-mode.png)
+
+| Settings rejecting placeholder keys | Order rejected before sending |
 | :---: | :---: |
-| ![Web app home](docs/screenshots/web-check-only-mode.png) | ![Order below the minimum value](docs/screenshots/web-rejected-min-notional.png) |
+| ![Settings with invalid keys](docs/screenshots/web-settings-invalid-keys.png) | ![Order below the minimum value](docs/screenshots/web-rejected-min-notional.png) |
+
+The left screenshot used obviously fake keys, and the message is Binance's real answer from the Testnet.
 
 ### Command line
 
@@ -108,7 +115,7 @@ Optionally, `pip install -e .` installs a `trading-bot` command that works the s
 
 ## Environment Configuration
 
-API keys are only needed to **place** orders. Dry runs and the web app's check-only mode work without them.
+API keys are only needed to **place** orders. Dry runs and the web app's check-only mode work without them. In the web app you can also paste keys into the Settings panel instead of using a `.env` file.
 
 1. Create API keys at the [Binance Futures Testnet](https://testnet.binancefuture.com) (log in, then open the **API Key** tab).
 2. Copy the template and fill in your keys:
@@ -120,7 +127,7 @@ cp .env.example .env      # Windows: copy .env.example .env
 ```env
 BINANCE_TESTNET_API_KEY=your_actual_testnet_api_key_here
 BINANCE_TESTNET_API_SECRET=your_actual_testnet_api_secret_here
-# Only for the web app: allow it to send real Testnet orders
+# Only for the web app: let it use the keys above without the Settings panel
 ALLOW_LIVE_ORDERS=true
 ```
 
@@ -140,7 +147,27 @@ streamlit run app.py
 Then open http://localhost:8501. Pick a symbol, side and order type. The page shows the live mark price, minimum quantity, quantity step and minimum order value for that symbol.
 
 * **Check order:** validates the order and shows the exact payload. It always works and never sends anything.
-* **Place order:** sends the order to the Testnet. It is enabled only when API keys are set **and** `ALLOW_LIVE_ORDERS=true`.
+* **Place order:** sends the order to the Testnet. It is enabled once you have added keys in **Settings**, or when the server has keys and `ALLOW_LIVE_ORDERS=true` (see below).
+
+### Settings: use your own API keys
+
+1. Create Testnet keys at [testnet.binancefuture.com](https://testnet.binancefuture.com) (API Key tab).
+2. Paste the **API key** and **API secret** into the **Settings** sidebar and click **Use these keys**.
+3. The app checks them with Binance and shows your Testnet USDT balance. **Place order** is now enabled.
+4. Click **Remove keys** (or close the tab) to forget them.
+
+How the keys are handled:
+
+* They are typed into masked fields, and the fields are cleared as soon as you submit.
+* They are kept only in your own browser session's memory on the server. They are not written to disk or logs, not shown again (only a masked `ABCD…WXYZ`), and not visible to other visitors, who each have their own session.
+* Use **Testnet keys only.** Never paste your real Binance keys into this or any demo site.
+
+Two ways to enable live orders, so the app also works without the Settings panel:
+
+| Method | Where the keys live | Good for |
+| :--- | :--- | :--- |
+| Settings panel | Your browser session only | Hosted demo, trying it quickly |
+| `.env` file + `ALLOW_LIVE_ORDERS=true` | Your machine's environment | Running it locally every day |
 
 ## Usage: Command Line
 
@@ -208,13 +235,13 @@ The repo includes a [`render.yaml`](render.yaml) blueprint for a free Render web
    * **Region:** Frankfurt. Binance blocks API requests from US IP addresses, so keep the service outside the US.
    * **Build:** `pip install -r requirements-web.txt`
    * **Start:** `streamlit run app.py --server.port $PORT --server.address 0.0.0.0`
-   * **Environment:** `ALLOW_LIVE_ORDERS=false` and no API keys, so the public app runs in check-only mode.
+   * **Environment:** `ALLOW_LIVE_ORDERS=false` and no API keys, so the public app starts in check-only mode. Visitors can add their own Testnet keys in Settings.
 3. Wait for the first build (a few minutes), then open the `.onrender.com` link Render shows.
 
 Every push to `main` redeploys automatically. On the free plan the service sleeps after about 15 minutes without visitors, so the first visit after that takes 30–60 seconds to wake it up.
 
 > [!CAUTION]
-> Don't add API keys to a public deployment. Anyone with the link would place orders with your account.
+> Don't add your own API keys to the Render service's environment. Anyone with the link would place orders with your account. Visitors should use the Settings panel, which keeps their keys in their own session only. Render serves the site over HTTPS, so keys are encrypted in transit.
 
 ---
 
@@ -235,11 +262,11 @@ python -m pytest -v
 
 ### Test Suite Map
 
-* **`tests/test_client.py`:** credential checks (missing or blank keys), testnet routing, the keyless read-only client, and wrapping of API and network failures.
+* **`tests/test_client.py`:** credential checks (missing or blank keys), explicit keys beating the environment, testnet routing, the keyless read-only client, key verification (balance, rejected keys), and wrapping of API and network failures.
 * **`tests/test_validators.py`:** step/tick flooring (including non-power-of-ten steps), positive-value, minimum-quantity and minimum-value checks (including mark price for market orders), unknown symbols, exchange-info caching, and the valid/invalid order-type and price matrix.
 * **`tests/test_orders.py`:** payload shape for each order type (`newOrderRespType`, `timeInForce`, `stopPrice`), error sanitisation, and normalisation of regular and algo responses.
 * **`tests/test_cli.py`:** fail-fast validation before any network call, market and algo receipts, dry run with and without keys, and error exit codes.
-* **`tests/test_app.py`:** check-only vs live mode, payload display, validation errors, typed prices surviving mark-price updates, and an unreachable exchange.
+* **`tests/test_app.py`:** check-only vs live mode, payload display, validation errors, typed prices surviving mark-price updates, an unreachable exchange, and the Settings panel (masked fields, valid/invalid/missing keys, keys never displayed, removing keys, and keys not shared between visitors).
 
 ---
 
