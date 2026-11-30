@@ -61,6 +61,18 @@ def test_min_notional_enforced(mock_binance_client):
         _validate(mock_binance_client, "LIMIT", 0.001, price=50000)
 
 
+def test_market_min_notional_uses_mark_price(mock_binance_client):
+    # 0.001 BTC * 60000 mark = 60 USDT < 100 USDT minimum
+    with pytest.raises(ValueError, match="minimum notional"):
+        _validate(mock_binance_client, "MARKET", 0.001)
+    mock_binance_client.futures_mark_price.assert_called_once_with(symbol="BTCUSDT")
+
+
+def test_market_notional_skipped_when_mark_price_unavailable(mock_binance_client):
+    mock_binance_client.futures_mark_price.side_effect = OSError("down")
+    assert _validate(mock_binance_client, "MARKET", 0.001)[0] == "0.001"
+
+
 def test_unknown_symbol(mock_binance_client):
     with pytest.raises(ValueError, match="invalid or not supported"):
         _validate(mock_binance_client, "MARKET", 1, symbol="NOPEUSDT")

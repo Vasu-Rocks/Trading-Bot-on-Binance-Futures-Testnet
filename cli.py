@@ -79,7 +79,7 @@ def place_order(
         None, "--stop-price", help="Trigger price (STOP_LIMIT; optional alias for STOP_MARKET)"
     ),
     dry_run: bool = typer.Option(
-        False, "--dry-run", help="Validate against live exchange rules and show the payload without sending it"
+        False, "--dry-run", help="Validate against live exchange rules and show the payload without sending it (no API keys needed)"
     ),
 ):
     """
@@ -107,8 +107,8 @@ def place_order(
     type_str = order_type.value
 
     try:
-        # Step A: Boot up
-        client = init_client()
+        # Step A: Boot up (a dry run only reads public data, so keys are optional)
+        client = init_client(require_keys=not dry_run)
 
         # Step B: Validate & Format
         fmt_quantity, fmt_price, fmt_stop = validate_and_format_order(
