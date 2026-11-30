@@ -133,9 +133,6 @@ ALLOW_LIVE_ORDERS=true
 
 The variables can also be set in the shell environment instead of in `.env`.
 
-> [!WARNING]
-> `.env` contains private credentials. It is listed in `.gitignore` and must never be committed. Never put your keys on a public deployment.
-
 ---
 
 ## Usage: Web App
