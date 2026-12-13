@@ -139,7 +139,7 @@ def _blank_to_none(text: str):
     return text or None
 
 
-def main() -> None:
+def run_page() -> None:
     st.set_page_config(
         page_title="Binance Futures Testnet Bot", page_icon="📈", layout="centered",
         initial_sidebar_state="expanded",
@@ -165,7 +165,7 @@ def main() -> None:
         symbols = get_symbols(client)
     except Exception as e:  # network / geo-blocking / bad keys
         st.error(f"Could not reach Binance Futures Testnet: {e}")
-        st.stop()
+        halt()
 
     col1, col2 = st.columns(2)
     symbol = col1.selectbox("Symbol", symbols, index=0)
@@ -179,7 +179,7 @@ def main() -> None:
         mark = get_cached_mark_price(client, symbol)
     except ValueError as e:
         st.error(str(e))
-        st.stop()
+        halt()
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Mark price", f"{Decimal(mark):,.2f}" if mark else "n/a")
@@ -243,6 +243,37 @@ def main() -> None:
     receipt = normalize_order_response(response)
     st.subheader("Conditional (algo) order accepted" if receipt["is_algo"] else "Order placed")
     st.table({k.replace("_", " ").title(): [str(v)] for k, v in receipt.items() if k != "is_algo"})
+
+
+class _Halt(Exception):
+    """Ends the page early, like st.stop(), but lets the footer still render."""
+
+
+def halt() -> None:
+    raise _Halt()
+
+
+AUTHOR = "Vasu Goyal"
+AUTHOR_URL = "https://github.com/Vasu-Rocks"
+REPO_URL = "https://github.com/Vasu-Rocks/Trading-Bot-on-Binance-Futures-Testnet"
+
+
+def render_footer() -> None:
+    st.divider()
+    st.caption(
+        f"Made by **{AUTHOR}** · [GitHub]({AUTHOR_URL}) · [Source code]({REPO_URL}) · "
+        "Binance Futures **Testnet** only, no real funds."
+    )
+
+
+def main() -> None:
+    try:
+        run_page()
+    except _Halt:
+        pass
+    finally:
+        # Always shown, even when the page stops early (st.stop / validation errors).
+        render_footer()
 
 
 if __name__ == "__main__":

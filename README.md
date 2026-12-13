@@ -18,7 +18,7 @@ A defensive trading bot that validates and places USDⓈ-M futures orders on the
 * **Safe public demo:** without keys the web app is check-only. The hosted demo has no keys of its own, so nobody can trade with anyone else's account.
 * **Algo Order API ready:** since 2025-12-09 Binance routes conditional orders (`STOP_MARKET`, `STOP`) through its Algo Order API, which returns `algoId` / `algoStatus` instead of `orderId` / `status`. `python-binance>=1.0.36` handles the routing, and the bot reads both response formats.
 * **Audit log:** every payload, response and error is written to `trading_bot.log`.
-* **Hermetic tests:** 88 `pytest` tests (CLI and web app included) mock all exchange calls, so they need no keys and no internet. They run on Linux and Windows in GitHub Actions.
+* **Hermetic tests:** 90 `pytest` tests (CLI and web app included) mock all exchange calls, so they need no keys and no internet. They run on Linux and Windows in GitHub Actions.
 
 ---
 
@@ -295,3 +295,7 @@ python cli.py --symbol BTCUSDT --side BUY --type MARKET --quantity -0.5
 ```
 
 Pick prices near the current Testnet price. A limit or stop order priced too far from the market is rejected by Binance's `PERCENT_PRICE` filter.
+
+---
+
+Made by **[Vasu Goyal](https://github.com/Vasu-Rocks)**.
