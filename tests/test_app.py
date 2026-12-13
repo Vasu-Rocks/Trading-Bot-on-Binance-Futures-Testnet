@@ -206,3 +206,15 @@ def test_keys_are_not_shared_between_visitors(web_client, no_keys):
     visitor_b = _run_app()   # a separate session
     assert _button(visitor_b, "Place order").disabled
     assert "Check-only mode" in visitor_b.info[0].value
+
+
+def test_footer_credits_the_author(web_client, no_keys):
+    at = _run_app()
+    assert any("Made by **Vasu Goyal**" in c.value for c in at.caption)
+
+
+def test_footer_still_shown_when_exchange_is_unreachable(web_client, no_keys):
+    web_client.futures_ping.side_effect = OSError("blocked")
+    at = _run_app()
+    assert at.error
+    assert any("Made by" in c.value for c in at.caption)
