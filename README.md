@@ -1,7 +1,10 @@
 # Binance Futures Testnet Trading Bot
 
 [![tests](https://github.com/Vasu-Rocks/Trading-Bot-on-Binance-Futures-Testnet/actions/workflows/tests.yml/badge.svg)](https://github.com/Vasu-Rocks/Trading-Bot-on-Binance-Futures-Testnet/actions/workflows/tests.yml)
+[![Live demo](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://trading-bot-on-binance-futures-testnet-vasugoyal.streamlit.app)
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Vasu-Rocks/Trading-Bot-on-Binance-Futures-Testnet)
+
+**Live demo: [trading-bot-on-binance-futures-testnet-vasugoyal.streamlit.app](https://trading-bot-on-binance-futures-testnet-vasugoyal.streamlit.app)** (check-only until you add your own Testnet keys in Settings).
 
 A defensive trading bot that validates and places USDⓈ-M futures orders on the **Binance Futures Testnet**. It has two front ends: a command-line tool and a web app. Every order is checked against the exchange's live rules before anything is sent, so bad input is rejected locally instead of by the exchange.
 
@@ -223,9 +226,17 @@ python cli.py --symbol BTCUSDT --side BUY --type LIMIT --quantity 0.01 --price 5
 
 ---
 
-## Deploying the Web App on Render
+## Deploying the Web App
 
-The repo includes a [`render.yaml`](render.yaml) blueprint for a free Render web service.
+### Streamlit Community Cloud (used for the live demo, no card needed)
+
+1. Sign in at [share.streamlit.io](https://share.streamlit.io) with GitHub and choose **Create app**.
+2. Pick this repository, branch `main`, main file `app.py`, and set the app URL.
+3. Deploy. It installs from `requirements.txt` and redeploys on every push to `main`. Add no API keys under Secrets, so visitors use their own in Settings.
+
+### Render
+
+The repo includes a [`render.yaml`](render.yaml) blueprint for a Render web service. Render asks for a payment card on file even for the free plan.
 
 1. Click the **Deploy to Render** button at the top of this page (or, in Render, choose **New → Blueprint** and select this repository).
 2. Sign in with GitHub and approve. Render reads `render.yaml` and creates the service:
